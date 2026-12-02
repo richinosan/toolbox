@@ -1,11 +1,14 @@
 // IMAGE のエディター本体。ページの要素に操作を結び付け、ドキュメントの状態・履歴・描画を管理する。
 import * as motion from "#ui/motion.ts";
+import * as camera2d from "./camera";
+import * as color from "./color";
 import * as draft from "./draft";
 import * as exporter from "./exporter";
 import * as filters from "./filters";
 import * as fontpicker from "./fontpicker";
 import * as fonts from "./fonts";
 import * as fontsize from "./fontsize";
+import * as groups from "./groups";
 import * as importer from "./importer";
 import * as layout from "./layout";
 import * as model from "./model";
@@ -23,6 +26,8 @@ const HISTORY_LIMIT = 100;
 const SNAP_DISTANCE = 8;
 const MIN_SCALE = 0.02;
 const MAX_SCALE = 16;
+/** ＋・－ のボタン 1 回で変える倍率 */
+const ZOOM_BUTTON = 1.1;
 /** 2 回のタップをダブルタップとみなす間隔（ms） */
 const DOUBLE_TAP = 350;
 /** 編集欄から離れても書式を変える範囲を見せるハイライトの名前 */
@@ -72,6 +77,8 @@ type Drag =
       viewX: number;
       viewY: number;
       moved: boolean;
+      /** スペース+ドラッグ・中ボタンのドラッグ（レイヤーの上からでも視点を動かす） */
+      hand: boolean;
     }
   | {
       kind: "pinch";
@@ -421,6 +428,10 @@ export const mount = (root: HTMLElement) => {
   let guides: snap.Guides = { xs: [], ys: [] };
   const camera = { scale: 1, x: 0, y: 0, fit: true };
   let drag: Drag | null = null;
+  /** スペースキーを押している間は、ドラッグで視点を動かす */
+  let spaceDown = false;
+  /** マウスがキャンバスの上にあるか（スペースキーをキャンバスの操作として受け取るかを決める） */
+  let stageHover = false;
   const pointers = new Map<number, { x: number; y: number }>();
   /** キャンバス上で編集中のテキストレイヤー */
   let editingId: string | null = null;
@@ -1057,11 +1068,12 @@ export const mount = (root: HTMLElement) => {
     const [a, b] = [...pointers.values()];
     if (!a || !b) return;
     const rect = stage.getBoundingClientRect();
+    const fingers = camera2d.pinch(a, b);
     drag = {
       kind: "pinch",
-      distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
-      midX: (a.x + b.x) / 2 - rect.left,
-      midY: (a.y + b.y) / 2 - rect.top,
+      distance: fingers.distance,
+      midX: fingers.x - rect.left,
+      midY: fingers.y - rect.top,
       scale: camera.scale,
       viewX: camera.x,
       viewY: camera.y,
@@ -1096,7 +1108,9 @@ export const mount = (root: HTMLElement) => {
     // キャンバスの上のボタン（拡大・縮小、トリミング）は、ポインターを奪わずにクリックさせる
     if (event.target instanceof Element && event.target.closest("button"))
       return;
-    if (event.button !== 0 && event.pointerType === "mouse") return;
+    // 中ボタンのドラッグと、スペースキーを押しながらのドラッグは、視点を動かす
+    const middle = event.pointerType === "mouse" && event.button === 1;
+    if (event.button !== 0 && event.pointerType === "mouse" && !middle) return;
     finishEditing();
     // 離したことを受け取れなかった指が残っていると、1 本指のドラッグが 2 本指のピンチ（拡大・縮小）と
     // 見なされてしまう。もう押さえていない指（ポインターを捕まえていないもの）は消しておく
@@ -1111,6 +1125,19 @@ export const mount = (root: HTMLElement) => {
       return;
     }
     if (pointers.size > 2) return;
+    if (middle || spaceDown) {
+      drag = {
+        kind: "pan",
+        startX: event.clientX,
+        startY: event.clientY,
+        viewX: camera.x,
+        viewY: camera.y,
+        moved: true,
+        hand: true,
+      };
+      stage.style.cursor = "grabbing";
+      return;
+    }
 
     const point = toDoc(event.clientX, event.clientY);
     const handle = hitHandle(
@@ -1183,8 +1210,15 @@ export const mount = (root: HTMLElement) => {
       viewX: camera.x,
       viewY: camera.y,
       moved: false,
+      hand: false,
     };
   });
+  // 中ボタンを押したときにブラウザが始める自動スクロールを止める
+  stage.addEventListener("mousedown", (event) => {
+    if (event.button === 1 && doc) event.preventDefault();
+  });
+  stage.addEventListener("pointerenter", () => (stageHover = true));
+  stage.addEventListener("pointerleave", () => (stageHover = false));
 
   stage.addEventListener("pointermove", (event) => {
     if (pointers.has(event.pointerId))
@@ -1192,6 +1226,10 @@ export const mount = (root: HTMLElement) => {
     if (!drag) {
       // ハンドルの上ではカーソルを変える
       if (event.pointerType === "mouse" && doc) {
+        if (spaceDown) {
+          stage.style.cursor = "grab";
+          return;
+        }
         if (hitWarpCorner(event.clientX, event.clientY, false) !== null) {
           stage.style.cursor = "crosshair";
           return;
@@ -1215,12 +1253,13 @@ export const mount = (root: HTMLElement) => {
     if (drag.kind === "pinch") {
       const [a, b] = [...pointers.values()];
       if (!a || !b) return;
+      // 指の間隔で拡大・縮小し、2 本の指の中点の動きで視点を動かす（つまんだ場所が指に付いてくる）
       const rect = stage.getBoundingClientRect();
-      const distance = Math.hypot(a.x - b.x, a.y - b.y);
-      const midX = (a.x + b.x) / 2 - rect.left;
-      const midY = (a.y + b.y) / 2 - rect.top;
+      const fingers = camera2d.pinch(a, b);
+      const midX = fingers.x - rect.left;
+      const midY = fingers.y - rect.top;
       const scale = model.clamp(
-        (drag.scale * distance) / drag.distance,
+        (drag.scale * fingers.distance) / drag.distance,
         MIN_SCALE,
         MAX_SCALE,
       );
@@ -1307,6 +1346,8 @@ export const mount = (root: HTMLElement) => {
       return;
     }
     if (drag.kind === "pan" && !drag.moved && !crop) select(null);
+    if (drag.kind === "pan" && drag.hand)
+      stage.style.cursor = spaceDown ? "grab" : "default";
     // タッチでは、同じテキストを 2 回続けてタップしたらその場で編集する
     if (drag.kind === "move" && !drag.moved && event.pointerType !== "mouse") {
       const now = performance.now();
@@ -1364,19 +1405,26 @@ export const mount = (root: HTMLElement) => {
     (event) => {
       if (!doc) return;
       const rect = stage.getBoundingClientRect();
+      const pixels = (delta: number) =>
+        camera2d.wheelPixels(delta, event.deltaMode, rect.height);
+      event.preventDefault();
       if (event.ctrlKey || event.metaKey) {
-        // トラックパッドのピンチもここに来る
-        event.preventDefault();
+        // トラックパッドのピンチもここに来る。マウスの位置を中心に拡大・縮小する
         zoomAt(
-          camera.scale * Math.exp(-event.deltaY * 0.01),
+          camera.scale * camera2d.wheelZoom(pixels(event.deltaY)),
           event.clientX - rect.left,
           event.clientY - rect.top,
         );
-      } else if (!camera.fit) {
-        // 拡大中はホイールで表示位置を動かす（全体表示のときはページをスクロールさせる）
-        event.preventDefault();
-        camera.x -= event.deltaX;
-        camera.y -= event.deltaY;
+      } else {
+        // ホイール（トラックパッドの 2 本指スクロール）は視点を動かす
+        const move = camera2d.wheelPan(
+          pixels(event.deltaX),
+          pixels(event.deltaY),
+          event.shiftKey,
+        );
+        camera.x -= move.x;
+        camera.y -= move.y;
+        camera.fit = false;
         requestDraw();
       }
     },
@@ -1600,6 +1648,9 @@ export const mount = (root: HTMLElement) => {
     if (layer.type === "text") syncCharControls();
   }
 
+  /** グループの開け閉めを決めたレイヤー */
+  let groupsFor: string | null = null;
+
   /** 選択中のレイヤーの値をパネルに反映する */
   function syncPanel() {
     cropForm.hidden = crop === null;
@@ -1621,9 +1672,23 @@ export const mount = (root: HTMLElement) => {
         ? "キャンバスの設定"
         : "設定";
     if (doc && !layer) syncDocPanel();
-    if (!layer) return;
+    if (!layer) {
+      groupsFor = null;
+      return;
+    }
     for (const section of props.querySelectorAll<HTMLElement>("[data-for]")) {
       section.hidden = !section.dataset["for"]!.split(" ").includes(layer.type);
+    }
+    // 別のレイヤーを選んだときに、使っているグループだけを開く（そのあとの開け閉めはそのまま保つ）
+    if (layer.id !== groupsFor) {
+      groupsFor = layer.id;
+      for (const group of props.querySelectorAll<HTMLDetailsElement>(
+        "details[data-group]",
+      ))
+        group.open = groups.inUse(
+          group.dataset["group"] as groups.Group,
+          layer,
+        );
     }
     syncBoxPanel(layer);
     for (const input of propInputs()) {
@@ -3402,8 +3467,8 @@ export const mount = (root: HTMLElement) => {
       snapEnabled = !snapEnabled;
       snapButton.setAttribute("aria-pressed", String(snapEnabled));
     },
-    "zoom-in": () => zoomBy(1.25),
-    "zoom-out": () => zoomBy(0.8),
+    "zoom-in": () => zoomBy(ZOOM_BUTTON),
+    "zoom-out": () => zoomBy(1 / ZOOM_BUTTON),
     "zoom-fit": () => {
       fitCamera();
       requestDraw();
@@ -3435,13 +3500,98 @@ export const mount = (root: HTMLElement) => {
     actions[target.dataset["action"]!]?.();
   });
 
+  // ---- 色の 16 進数コード ----
+  // 色の欄の隣の入力欄。コードを打つと色の欄に入れ、色の欄で選んだのと同じ扱いにする
+  const valueOf = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )!;
+  const disabledOf = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "disabled",
+  )!;
+  for (const hex of root.querySelectorAll<HTMLInputElement>("[data-hex]")) {
+    const swatch = hex.previousElementSibling;
+    if (!(swatch instanceof HTMLInputElement)) continue;
+    const current = () => valueOf.get!.call(swatch) as string;
+    const show = () => {
+      hex.value = current();
+      hex.setAttribute("aria-invalid", "false");
+    };
+    // プログラムから色の欄に値を入れたとき・使えなくしたときも、コードの欄を合わせる
+    Object.defineProperty(swatch, "value", {
+      configurable: true,
+      get: current,
+      set: (value: string) => {
+        valueOf.set!.call(swatch, value);
+        if (document.activeElement !== hex) show();
+      },
+    });
+    Object.defineProperty(swatch, "disabled", {
+      configurable: true,
+      get: () => disabledOf.get!.call(swatch) as boolean,
+      set: (value: boolean) => {
+        disabledOf.set!.call(swatch, value);
+        hex.disabled = value;
+      },
+    });
+    swatch.addEventListener("input", () => {
+      if (document.activeElement !== hex) show();
+    });
+    hex.addEventListener("input", (event) => {
+      // フォームには、色の欄からの入力として届ける
+      event.stopPropagation();
+      const value = color.parseHex(hex.value);
+      hex.setAttribute("aria-invalid", String(value === null));
+      if (value === null || value === current()) return;
+      valueOf.set!.call(swatch, value);
+      swatch.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    hex.addEventListener("change", (event) => {
+      event.stopPropagation();
+      const valid = color.parseHex(hex.value) !== null;
+      // 読めないコードのまま離れたら、いまの色に戻す
+      show();
+      if (valid) swatch.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    hex.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        hex.blur();
+      }
+    });
+    hex.addEventListener("focus", () => hex.select());
+    show();
+  }
+
   // ---- キーボード ----
+  const releaseSpace = () => {
+    if (!spaceDown) return;
+    spaceDown = false;
+    if (!drag) stage.style.cursor = "default";
+  };
   document.addEventListener(
     "keydown",
     (event) => {
       if (newDialog.open || exportDialog.open || fontDialog.open) return;
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+      // スペースキーを押している間は、ドラッグで視点を動かす。
+      // 文字の入力中と、キャンバスの外のボタンなどを操作しているときは、ふつうのスペースとして扱う
+      if (
+        event.code === "Space" &&
+        doc &&
+        !mod &&
+        !isEditable(event.target) &&
+        (spaceDown || stageHover || event.target === stage)
+      ) {
+        event.preventDefault();
+        if (!spaceDown) {
+          spaceDown = true;
+          if (!drag) stage.style.cursor = "grab";
+        }
+        return;
+      }
       if (mod && key === "s") {
         event.preventDefault();
         void save(event.shiftKey);
@@ -3533,9 +3683,16 @@ export const mount = (root: HTMLElement) => {
     "keyup",
     (event) => {
       if (event.key.startsWith("Arrow") && !isEditable(event.target)) commit();
+      if (event.code === "Space" && spaceDown) {
+        // フォーカスのあるボタンが、スペースを離したときに押されないようにする
+        event.preventDefault();
+        releaseSpace();
+      }
     },
     { signal },
   );
+  // 別のウィンドウに切り替えたときは、キーを離したことが届かない
+  window.addEventListener("blur", () => releaseSpace(), { signal });
 
   // ---- ドロップと貼り付け ----
   stage.addEventListener("dragover", (event) => {
