@@ -2074,7 +2074,9 @@ export const mount = (root: HTMLElement) => {
       if (
         target.closest(
           "[data-char], [data-char-step], #font-button, #font-dialog",
-        )
+        ) ||
+        // 文字の色の 16 進数コードの欄も、選んだ文字の範囲を保つ
+        target.closest(".color")?.querySelector("[data-char]")
       ) {
         showHighlight();
         return;
@@ -3514,6 +3516,8 @@ export const mount = (root: HTMLElement) => {
     const swatch = hex.previousElementSibling;
     if (!(swatch instanceof HTMLInputElement)) continue;
     const current = () => valueOf.get!.call(swatch) as string;
+    /** 入力中に色を変えたか（離れるときに確定して、履歴に積む） */
+    let applied = false;
     const show = () => {
       hex.value = current();
       hex.setAttribute("aria-invalid", "false");
@@ -3545,14 +3549,17 @@ export const mount = (root: HTMLElement) => {
       hex.setAttribute("aria-invalid", String(value === null));
       if (value === null || value === current()) return;
       valueOf.set!.call(swatch, value);
+      applied = true;
       swatch.dispatchEvent(new Event("input", { bubbles: true }));
     });
     hex.addEventListener("change", (event) => {
       event.stopPropagation();
-      const valid = color.parseHex(hex.value) !== null;
-      // 読めないコードのまま離れたら、いまの色に戻す
+      // 読めないコードのまま離れたら、いまの色（最後に読めたコードの色）の表示に戻す
       show();
-      if (valid) swatch.dispatchEvent(new Event("change", { bubbles: true }));
+      // 打っている途中で読めたコード（#1234 の途中の #123 など）で色が変わっていれば、その色で確定する
+      if (!applied) return;
+      applied = false;
+      swatch.dispatchEvent(new Event("change", { bubbles: true }));
     });
     hex.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
