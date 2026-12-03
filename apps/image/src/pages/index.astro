@@ -58,7 +58,7 @@ const icons = {
     {
       target: "#stage",
       title: "キャンバス",
-      body: "レイヤーはドラッグで動かし、ハンドルで大きさを変えます。キャンバスや他のレイヤーの端・中心にスナップします（ツールバーのスナップで切り替え。Alt キーを押している間は無効）。空間変形の「4 隅を動かす」では、四角いハンドルで角を自由に動かせます（Enter か Esc で終了）。2 本指またはCtrl+ホイールで拡大・縮小できます。",
+      body: "レイヤーはドラッグで動かし、ハンドルで大きさを変えます。キャンバスや他のレイヤーの端・中心にスナップします（ツールバーのスナップで切り替え。Alt キーを押している間は無効）。空間変形の「4 隅を動かす」では、四角いハンドルで角を自由に動かせます（Enter か Esc で終了）。拡大・縮小は、2 本指のピンチ、Ctrl+ホイール、右下の −・+ ボタン（1 回で 10%）でできます。視点（表示する場所）は、2 本指のドラッグ、スペースキーを押しながらのドラッグ、マウスの中ボタンのドラッグ、ホイール（Shift を押すと横）で動かせます。右下の「全体」で、全体が収まる表示に戻ります。",
     },
     {
       target: "#layers-panel",
@@ -68,7 +68,7 @@ const icons = {
     {
       target: "#props-panel",
       title: "設定",
-      body: "選んだレイヤーの文字・フォント・色・大きさ（−/+・スライダー・Shift+矢印キー）、ボックス（余白・背景・枠線・角の丸さ。CSS の padding・border と同じ）、フレームの並べ方（自由・横並び・縦並び・グリッド）、空間変形（縦・横に奥へ倒す、円弧・アーチ・旗・波などに曲げる、4 隅を動かす）と、カラーフィルターやガウスぼかし、背面のフィルター（すりガラスなど）を変えます。テキストは文字を選ぶと、その文字だけの書式を変えられます。図形は「キャンバスに合わせる」で、キャンバス全体に広げたり、縦横比を保ったまま収めたりできます。何も選んでいないときは、キャンバスの大きさと背景を変えられます。",
+      body: "選んだレイヤーの文字・フォント・色・大きさ（−/+・スライダー・Shift+矢印キー）、ボックス（余白・背景・枠線・角の丸さ。CSS の padding・border と同じ）、フレームの並べ方（自由・横並び・縦並び・グリッド）、空間変形（縦・横に奥へ倒す、円弧・アーチ・旗・波などに曲げる、4 隅を動かす）と、カラーフィルターやガウスぼかし、背面のフィルター（すりガラスなど）を変えます。テキストは文字を選ぶと、その文字だけの書式を変えられます。図形は「キャンバスに合わせる」で、キャンバス全体に広げたり、縦横比を保ったまま収めたりできます。何も選んでいないときは、キャンバスの大きさと背景を変えられます。設定はグループごとに折りたたまれていて、レイヤーを選ぶと、そのレイヤーで使っているグループだけが開きます（見出しを押すと開け閉めできます）。色は、色の欄の隣に 16 進数コード（#ff8800 や #f80）を入力しても指定できます。",
     },
     {
       target: "#file-tools",
@@ -439,12 +439,25 @@ const icons = {
               <div class="field">
                 <span class="field__label">背景</span>
                 <div class="inline">
-                  <input
-                    class="swatch"
-                    type="color"
-                    name="background"
-                    aria-label="背景色"
-                  />
+                  <span class="color">
+                    <input
+                      class="swatch"
+                      type="color"
+                      name="background"
+                      aria-label="背景色"
+                    />
+                    <input
+                      class="input color__hex"
+                      type="text"
+                      data-hex
+                      inputmode="text"
+                      spellcheck="false"
+                      autocapitalize="off"
+                      autocomplete="off"
+                      placeholder="#000000"
+                      aria-label="背景色（16 進数コード）"
+                    />
+                  </span>
                   <label class="check">
                     <input type="checkbox" name="transparent" />
                     <span>透明</span>
@@ -543,176 +556,214 @@ const icons = {
                     一部を選ぶと、その文字だけ書式を変えられます。色の違う文字には、その色の下線が付きます。
                   </p>
                 </div>
-                <div class="subhead">
-                  <span class="subhead__title">文字の書式</span>
-                  <span id="char-scope" class="scope" aria-live="polite">
-                    全体に適用
-                  </span>
-                </div>
-                <div class="field">
-                  <span class="field__label" id="font-label">
-                    フォント
-                  </span>
-                  <button
-                    id="font-button"
-                    class="input font-button"
-                    type="button"
-                    data-action="pick-font"
-                    aria-labelledby="font-label font-name"
-                    aria-haspopup="dialog"
-                  >
-                    <span id="font-name" class="font-button__name">
-                      LINE Seed JP
+                <details class="group" data-group="char" open>
+                  <summary class="group__title">
+                    <span>文字の書式</span>
+                    <span id="char-scope" class="scope" aria-live="polite">
+                      全体に適用
                     </span>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="m7 10 5 5 5-5"></path>
-                    </svg>
-                  </button>
-                </div>
-                <p id="font-missing" class="note note--warn" hidden></p>
-                <div class="size">
-                  <label class="field__label" for="char-size">
-                    大きさ（px）
-                  </label>
-                  <div class="stepper">
-                    <button
-                      class="stepper__button"
-                      type="button"
-                      data-char-step="-1"
-                      aria-label="小さくする"
-                      aria-controls="char-size"
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M6 12h12"></path>
-                      </svg>
-                    </button>
-                    <input
-                      id="char-size"
-                      class="input stepper__input"
-                      type="number"
-                      data-char="size"
-                      min="1"
-                      max="2000"
-                      step="1"
-                      inputmode="numeric"
-                      enterkeyhint="done"
-                      aria-describedby="char-size-hint"
-                    />
-                    <button
-                      class="stepper__button"
-                      type="button"
-                      data-char-step="1"
-                      aria-label="大きくする"
-                      aria-controls="char-size"
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M6 12h12M12 6v12"></path>
-                      </svg>
-                    </button>
+                  </summary>
+                  <div class="fields">
+                    <div class="field">
+                      <span class="field__label" id="font-label">
+                        フォント
+                      </span>
+                      <button
+                        id="font-button"
+                        class="input font-button"
+                        type="button"
+                        data-action="pick-font"
+                        aria-labelledby="font-label font-name"
+                        aria-haspopup="dialog"
+                      >
+                        <span id="font-name" class="font-button__name">
+                          LINE Seed JP
+                        </span>
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="m7 10 5 5 5-5"></path>
+                        </svg>
+                      </button>
+                    </div>
+                    <p id="font-missing" class="note note--warn" hidden></p>
+                    <div class="size">
+                      <label class="field__label" for="char-size">
+                        大きさ（px）
+                      </label>
+                      <div class="stepper">
+                        <button
+                          class="stepper__button"
+                          type="button"
+                          data-char-step="-1"
+                          aria-label="小さくする"
+                          aria-controls="char-size"
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M6 12h12"></path>
+                          </svg>
+                        </button>
+                        <input
+                          id="char-size"
+                          class="input stepper__input"
+                          type="number"
+                          data-char="size"
+                          min="1"
+                          max="2000"
+                          step="1"
+                          inputmode="numeric"
+                          enterkeyhint="done"
+                          aria-describedby="char-size-hint"
+                        />
+                        <button
+                          class="stepper__button"
+                          type="button"
+                          data-char-step="1"
+                          aria-label="大きくする"
+                          aria-controls="char-size"
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M6 12h12M12 6v12"></path>
+                          </svg>
+                        </button>
+                      </div>
+                      <input
+                        class="range__input size__slider"
+                        type="range"
+                        data-char="size-slider"
+                        min="0"
+                        max="1000"
+                        step="1"
+                        aria-label="大きさ（スライダー）"
+                        aria-describedby="char-size-hint"
+                      />
+                      <p id="char-size-hint" class="note size__hint">
+                        −・＋は長押しで続けて変わります。欄では ↑↓ で
+                        1、Shift+↑↓ で 10 ずつ変わります。
+                      </p>
+                    </div>
+                    <div class="field">
+                      <span class="field__label">色・太さ</span>
+                      <div class="inline">
+                        <span class="color">
+                          <input
+                            class="swatch"
+                            type="color"
+                            data-char="color"
+                            aria-label="文字の色"
+                          />
+                          <input
+                            class="input color__hex"
+                            type="text"
+                            data-hex
+                            inputmode="text"
+                            spellcheck="false"
+                            autocapitalize="off"
+                            autocomplete="off"
+                            placeholder="#000000"
+                            aria-label="文字の色（16 進数コード）"
+                          />
+                        </span>
+                        <label class="check">
+                          <input type="checkbox" data-char="bold" />
+                          <span>太字</span>
+                        </label>
+                      </div>
+                    </div>
                   </div>
-                  <input
-                    class="range__input size__slider"
-                    type="range"
-                    data-char="size-slider"
-                    min="0"
-                    max="1000"
-                    step="1"
-                    aria-label="大きさ（スライダー）"
-                    aria-describedby="char-size-hint"
-                  />
-                  <p id="char-size-hint" class="note size__hint">
-                    −・＋は長押しで続けて変わります。欄では ↑↓ で 1、Shift+↑↓ で
-                    10 ずつ変わります。
-                  </p>
-                </div>
-                <div class="field">
-                  <span class="field__label">色・太さ</span>
-                  <div class="inline">
-                    <input
-                      class="swatch"
-                      type="color"
-                      data-char="color"
-                      aria-label="文字の色"
-                    />
+                </details>
+                <details class="group" data-group="paragraph">
+                  <summary class="group__title">段落（揃え・行間）</summary>
+                  <div class="fields">
+                    <fieldset class="seg">
+                      <legend class="field__label">揃え</legend>
+                      <div class="seg__options">
+                        {[
+                          ["left", "左"],
+                          ["center", "中央"],
+                          ["right", "右"],
+                        ].map(([value, label]) => (
+                          <label class="seg__option">
+                            <input
+                              class="seg__input"
+                              type="radio"
+                              name="align"
+                              value={value}
+                              data-prop="align"
+                            />
+                            <span class="seg__label">{label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                    <div class="range">
+                      <label class="field__label" for="prop-lineHeight">
+                        行間
+                      </label>
+                      <output for="prop-lineHeight"></output>
+                      <input
+                        id="prop-lineHeight"
+                        class="range__input"
+                        type="range"
+                        data-prop="lineHeight"
+                        data-unit="%"
+                        min="80"
+                        max="250"
+                        step="5"
+                      />
+                    </div>
+                  </div>
+                </details>
+                <details class="group" data-group="effect">
+                  <summary class="group__title">効果（縁取り・影）</summary>
+                  <div class="fields">
+                    <div class="range">
+                      <label class="field__label" for="prop-textStroke">
+                        縁取り
+                      </label>
+                      <output for="prop-textStroke"></output>
+                      <input
+                        id="prop-textStroke"
+                        class="range__input range__input--with-swatch"
+                        type="range"
+                        data-prop="strokeWidth"
+                        data-unit="px"
+                        min="0"
+                        max="40"
+                        step="0.5"
+                      />
+                      <span class="color">
+                        <input
+                          class="swatch swatch--small"
+                          type="color"
+                          data-prop="strokeColor"
+                          aria-label="縁取りの色"
+                        />
+                        <input
+                          class="input color__hex"
+                          type="text"
+                          data-hex
+                          inputmode="text"
+                          spellcheck="false"
+                          autocapitalize="off"
+                          autocomplete="off"
+                          placeholder="#000000"
+                          aria-label="縁取りの色（16 進数コード）"
+                        />
+                      </span>
+                    </div>
                     <label class="check">
-                      <input type="checkbox" data-char="bold" />
-                      <span>太字</span>
+                      <input
+                        type="checkbox"
+                        data-stroke-none
+                        data-default="2"
+                      />
+                      <span>縁取りなし</span>
+                    </label>
+                    <label class="check">
+                      <input type="checkbox" data-prop="shadow" />
+                      <span>影</span>
                     </label>
                   </div>
-                </div>
-                <div class="subhead">
-                  <span class="subhead__title">段落</span>
-                </div>
-                <fieldset class="seg">
-                  <legend class="field__label">揃え</legend>
-                  <div class="seg__options">
-                    {[
-                      ["left", "左"],
-                      ["center", "中央"],
-                      ["right", "右"],
-                    ].map(([value, label]) => (
-                      <label class="seg__option">
-                        <input
-                          class="seg__input"
-                          type="radio"
-                          name="align"
-                          value={value}
-                          data-prop="align"
-                        />
-                        <span class="seg__label">{label}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-                <div class="range">
-                  <label class="field__label" for="prop-lineHeight">
-                    行間
-                  </label>
-                  <output for="prop-lineHeight"></output>
-                  <input
-                    id="prop-lineHeight"
-                    class="range__input"
-                    type="range"
-                    data-prop="lineHeight"
-                    data-unit="%"
-                    min="80"
-                    max="250"
-                    step="5"
-                  />
-                </div>
-                <div class="subhead">
-                  <span class="subhead__title">効果</span>
-                </div>
-                <div class="range">
-                  <label class="field__label" for="prop-textStroke">
-                    縁取り
-                  </label>
-                  <output for="prop-textStroke"></output>
-                  <input
-                    id="prop-textStroke"
-                    class="range__input range__input--with-swatch"
-                    type="range"
-                    data-prop="strokeWidth"
-                    data-unit="px"
-                    min="0"
-                    max="40"
-                    step="0.5"
-                  />
-                  <input
-                    class="swatch swatch--small"
-                    type="color"
-                    data-prop="strokeColor"
-                    aria-label="縁取りの色"
-                  />
-                </div>
-                <label class="check">
-                  <input type="checkbox" data-stroke-none data-default="2" />
-                  <span>縁取りなし</span>
-                </label>
-                <label class="check">
-                  <input type="checkbox" data-prop="shadow" />
-                  <span>影</span>
-                </label>
+                </details>
                 <div class="convert">
                   <button
                     class="button button--small"
@@ -727,106 +778,169 @@ const icons = {
                 </div>
               </div>
 
-              <div class="fields" data-for="path">
-                <div class="inline">
-                  <input
-                    class="swatch"
-                    type="color"
-                    data-path="fill"
-                    aria-label="塗りの色"
-                  />
-                  <span class="note">塗り（すべての文字）</span>
-                </div>
-                <div class="range">
-                  <label class="field__label" for="prop-pathStroke">
-                    縁取り
-                  </label>
-                  <output for="prop-pathStroke"></output>
-                  <input
-                    id="prop-pathStroke"
-                    class="range__input range__input--with-swatch"
-                    type="range"
-                    data-prop="strokeWidth"
-                    data-unit="px"
-                    min="0"
-                    max="40"
-                    step="0.5"
-                  />
-                  <input
-                    class="swatch swatch--small"
-                    type="color"
-                    data-prop="strokeColor"
-                    aria-label="縁取りの色"
-                  />
-                </div>
-                <label class="check">
-                  <input type="checkbox" data-stroke-none data-default="2" />
-                  <span>縁取りなし</span>
-                </label>
-                <label class="check">
-                  <input type="checkbox" data-prop="shadow" />
-                  <span>影</span>
-                </label>
-              </div>
-
-              <div class="fields" data-for="rect ellipse">
-                <div class="inline">
-                  <input
-                    class="swatch"
-                    type="color"
-                    data-prop="fill"
-                    aria-label="塗りの色"
-                  />
+              <details class="group" data-for="path" data-group="paint" open>
+                <summary class="group__title">塗りと線</summary>
+                <div class="fields">
+                  <div class="inline">
+                    <span class="color">
+                      <input
+                        class="swatch"
+                        type="color"
+                        data-path="fill"
+                        aria-label="塗りの色"
+                      />
+                      <input
+                        class="input color__hex"
+                        type="text"
+                        data-hex
+                        inputmode="text"
+                        spellcheck="false"
+                        autocapitalize="off"
+                        autocomplete="off"
+                        placeholder="#000000"
+                        aria-label="塗りの色（16 進数コード）"
+                      />
+                    </span>
+                    <span class="note">塗り（すべての文字）</span>
+                  </div>
+                  <div class="range">
+                    <label class="field__label" for="prop-pathStroke">
+                      縁取り
+                    </label>
+                    <output for="prop-pathStroke"></output>
+                    <input
+                      id="prop-pathStroke"
+                      class="range__input range__input--with-swatch"
+                      type="range"
+                      data-prop="strokeWidth"
+                      data-unit="px"
+                      min="0"
+                      max="40"
+                      step="0.5"
+                    />
+                    <span class="color">
+                      <input
+                        class="swatch swatch--small"
+                        type="color"
+                        data-prop="strokeColor"
+                        aria-label="縁取りの色"
+                      />
+                      <input
+                        class="input color__hex"
+                        type="text"
+                        data-hex
+                        inputmode="text"
+                        spellcheck="false"
+                        autocapitalize="off"
+                        autocomplete="off"
+                        placeholder="#000000"
+                        aria-label="縁取りの色（16 進数コード）"
+                      />
+                    </span>
+                  </div>
                   <label class="check">
-                    <input type="checkbox" data-prop="fillEnabled" />
-                    <span>塗りつぶす</span>
+                    <input type="checkbox" data-stroke-none data-default="2" />
+                    <span>縁取りなし</span>
+                  </label>
+                  <label class="check">
+                    <input type="checkbox" data-prop="shadow" />
+                    <span>影</span>
                   </label>
                 </div>
-                <div class="range">
-                  <label class="field__label" for="prop-shapeStroke">
-                    線
-                  </label>
-                  <output for="prop-shapeStroke"></output>
-                  <input
-                    id="prop-shapeStroke"
-                    class="range__input range__input--with-swatch"
-                    type="range"
-                    data-prop="strokeWidth"
-                    data-unit="px"
-                    min="0"
-                    max="100"
-                    step="1"
-                  />
-                  <input
-                    class="swatch swatch--small"
-                    type="color"
-                    data-prop="stroke"
-                    aria-label="線の色"
-                  />
-                </div>
-                <label class="check">
-                  <input type="checkbox" data-stroke-none data-default="4" />
-                  <span>線なし</span>
-                </label>
-                <div class="range" data-for="rect">
-                  <label class="field__label" for="prop-radius">
-                    角の丸さ
-                  </label>
-                  <output for="prop-radius"></output>
-                  <input
-                    id="prop-radius"
-                    class="range__input"
-                    type="range"
-                    data-prop="radius"
-                    data-unit="px"
-                    min="0"
-                    max="500"
-                    step="1"
-                  />
-                </div>
-              </div>
+              </details>
 
-              <details class="group" data-for="frame" open>
+              <details
+                class="group"
+                data-for="rect ellipse"
+                data-group="paint"
+                open
+              >
+                <summary class="group__title">塗りと線</summary>
+                <div class="fields">
+                  <div class="inline">
+                    <span class="color">
+                      <input
+                        class="swatch"
+                        type="color"
+                        data-prop="fill"
+                        aria-label="塗りの色"
+                      />
+                      <input
+                        class="input color__hex"
+                        type="text"
+                        data-hex
+                        inputmode="text"
+                        spellcheck="false"
+                        autocapitalize="off"
+                        autocomplete="off"
+                        placeholder="#000000"
+                        aria-label="塗りの色（16 進数コード）"
+                      />
+                    </span>
+                    <label class="check">
+                      <input type="checkbox" data-prop="fillEnabled" />
+                      <span>塗りつぶす</span>
+                    </label>
+                  </div>
+                  <div class="range">
+                    <label class="field__label" for="prop-shapeStroke">
+                      線
+                    </label>
+                    <output for="prop-shapeStroke"></output>
+                    <input
+                      id="prop-shapeStroke"
+                      class="range__input range__input--with-swatch"
+                      type="range"
+                      data-prop="strokeWidth"
+                      data-unit="px"
+                      min="0"
+                      max="100"
+                      step="1"
+                    />
+                    <span class="color">
+                      <input
+                        class="swatch swatch--small"
+                        type="color"
+                        data-prop="stroke"
+                        aria-label="線の色"
+                      />
+                      <input
+                        class="input color__hex"
+                        type="text"
+                        data-hex
+                        inputmode="text"
+                        spellcheck="false"
+                        autocapitalize="off"
+                        autocomplete="off"
+                        placeholder="#000000"
+                        aria-label="線の色（16 進数コード）"
+                      />
+                    </span>
+                  </div>
+                  <label class="check">
+                    <input type="checkbox" data-stroke-none data-default="4" />
+                    <span>線なし</span>
+                  </label>
+                  <div class="range" data-for="rect">
+                    <label class="field__label" for="prop-radius">
+                      角の丸さ
+                    </label>
+                    <output for="prop-radius"></output>
+                    <input
+                      id="prop-radius"
+                      class="range__input"
+                      type="range"
+                      data-prop="radius"
+                      data-unit="px"
+                      min="0"
+                      max="500"
+                      step="1"
+                    />
+                  </div>
+                </div>
+              </details>
+
+              <details class="group" data-for="frame" data-group="layout" open>
                 <summary class="group__title">並べ方（レイアウト）</summary>
                 <div class="fields">
                   <fieldset class="seg">
@@ -920,7 +1034,11 @@ const icons = {
                 </div>
               </details>
 
-              <details class="group" data-for="text image frame" open>
+              <details
+                class="group"
+                data-for="text image frame"
+                data-group="box"
+              >
                 <summary class="group__title">
                   ボックス（余白・背景・枠線）
                 </summary>
@@ -956,12 +1074,25 @@ const icons = {
                     <span>上下左右をそろえる</span>
                   </label>
                   <div class="inline">
-                    <input
-                      class="swatch"
-                      type="color"
-                      data-prop="box.fill"
-                      aria-label="背景の色"
-                    />
+                    <span class="color">
+                      <input
+                        class="swatch"
+                        type="color"
+                        data-prop="box.fill"
+                        aria-label="背景の色"
+                      />
+                      <input
+                        class="input color__hex"
+                        type="text"
+                        data-hex
+                        inputmode="text"
+                        spellcheck="false"
+                        autocapitalize="off"
+                        autocomplete="off"
+                        placeholder="#000000"
+                        aria-label="背景の色（16 進数コード）"
+                      />
+                    </span>
                     <label class="check">
                       <input type="checkbox" data-prop="box.fillEnabled" />
                       <span>背景を塗る</span>
@@ -982,12 +1113,25 @@ const icons = {
                       max="100"
                       step="1"
                     />
-                    <input
-                      class="swatch swatch--small"
-                      type="color"
-                      data-prop="box.borderColor"
-                      aria-label="枠線の色"
-                    />
+                    <span class="color">
+                      <input
+                        class="swatch swatch--small"
+                        type="color"
+                        data-prop="box.borderColor"
+                        aria-label="枠線の色"
+                      />
+                      <input
+                        class="input color__hex"
+                        type="text"
+                        data-hex
+                        inputmode="text"
+                        spellcheck="false"
+                        autocapitalize="off"
+                        autocomplete="off"
+                        placeholder="#000000"
+                        aria-label="枠線の色（16 進数コード）"
+                      />
+                    </span>
                   </div>
                   <div class="range">
                     <label class="field__label" for="prop-boxRadius">
@@ -1012,8 +1156,8 @@ const icons = {
                 </div>
               </details>
 
-              <details class="group" open>
-                <summary class="group__title">位置と大きさ</summary>
+              <details class="group" data-group="geometry">
+                <summary class="group__title">位置と大きさ・不透明度</summary>
                 <div class="fields">
                   <p id="laid-out-note" class="note" hidden>
                     フレームのレイアウトで位置が決まります（X・Y
@@ -1101,7 +1245,11 @@ const icons = {
                 </div>
               </details>
 
-              <details class="group" data-for="text image rect ellipse path">
+              <details
+                class="group"
+                data-for="text image rect ellipse path"
+                data-group="warp"
+              >
                 <summary class="group__title">空間変形</summary>
                 <div class="fields">
                   <p class="note">
@@ -1185,7 +1333,7 @@ const icons = {
                 </div>
               </details>
 
-              <details class="group" open>
+              <details class="group" data-group="filters">
                 <summary class="group__title">フィルター</summary>
                 <div class="fields">
                   <fieldset class="chips">
@@ -1243,12 +1391,25 @@ const icons = {
                       max="100"
                       step="1"
                     />
-                    <input
-                      class="swatch swatch--small"
-                      type="color"
-                      data-prop="filters.tint"
-                      aria-label="色かぶせの色"
-                    />
+                    <span class="color">
+                      <input
+                        class="swatch swatch--small"
+                        type="color"
+                        data-prop="filters.tint"
+                        aria-label="色かぶせの色"
+                      />
+                      <input
+                        class="input color__hex"
+                        type="text"
+                        data-hex
+                        inputmode="text"
+                        spellcheck="false"
+                        autocapitalize="off"
+                        autocomplete="off"
+                        placeholder="#000000"
+                        aria-label="色かぶせの色（16 進数コード）"
+                      />
+                    </span>
                   </div>
                   <div class="range">
                     <label class="field__label" for="prop-blur">
@@ -1276,7 +1437,7 @@ const icons = {
                 </div>
               </details>
 
-              <details class="group">
+              <details class="group" data-group="backdrop">
                 <summary class="group__title">背面のフィルター</summary>
                 <div class="fields">
                   <p class="note">
@@ -1321,12 +1482,25 @@ const icons = {
                       max="100"
                       step="1"
                     />
-                    <input
-                      class="swatch swatch--small"
-                      type="color"
-                      data-prop="backdrop.tint"
-                      aria-label="背面の色かぶせの色"
-                    />
+                    <span class="color">
+                      <input
+                        class="swatch swatch--small"
+                        type="color"
+                        data-prop="backdrop.tint"
+                        aria-label="背面の色かぶせの色"
+                      />
+                      <input
+                        class="input color__hex"
+                        type="text"
+                        data-hex
+                        inputmode="text"
+                        spellcheck="false"
+                        autocapitalize="off"
+                        autocomplete="off"
+                        placeholder="#000000"
+                        aria-label="背面の色かぶせの色（16 進数コード）"
+                      />
+                    </span>
                   </div>
                   <fieldset class="chips">
                     <legend class="field__label">カラーフィルター</legend>
@@ -2119,6 +2293,37 @@ const icons = {
     height: 2rem;
   }
 
+  /* 色の欄と、その 16 進数コードの入力欄 */
+  .color {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .color__hex {
+    width: 6.5em;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .color__hex[aria-invalid="true"] {
+    border-color: var(--color-danger, #c62828);
+  }
+
+  .color__hex:disabled {
+    opacity: 0.4;
+  }
+
+  /* スライダーと並ぶときは、スライダーの下の行に置く */
+  .range .color {
+    grid-column: 1 / -1;
+  }
+
+  .range:has(.color) .range__input--with-swatch {
+    grid-column: 1 / -1;
+  }
+
   .range {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -2240,6 +2445,16 @@ const icons = {
 
   .group:not([open]) .group__title {
     margin-bottom: 0;
+  }
+
+  /* 見出しの右に出す、書式を適用する範囲 */
+  .group__title .scope {
+    float: right;
+    font-weight: 400;
+  }
+
+  .group__title .scope--partial {
+    font-weight: 700;
   }
 
   .seg {
@@ -2425,24 +2640,6 @@ const icons = {
   [data-layout][hidden],
   .button[hidden] {
     display: none;
-  }
-
-  /* 設定の中の小見出し（文字の書式・段落・効果） */
-  .subhead {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-1) var(--space-2);
-    margin-top: var(--space-1);
-    padding-top: var(--space-3);
-    border-top: 1px dashed var(--color-border);
-  }
-
-  .subhead__title {
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: var(--color-text-muted);
   }
 
   /* 書式を適用する範囲 */
