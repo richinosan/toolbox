@@ -1620,10 +1620,10 @@ export const mount = (root: HTMLElement) => {
   const propInputs = () =>
     props.querySelectorAll<HTMLInputElement>("[data-prop]");
 
-  const strokeNoneInputs = () =>
-    props.querySelectorAll<HTMLInputElement>("[data-stroke-none]");
+  const strokeOnInputs = () =>
+    props.querySelectorAll<HTMLInputElement>("[data-stroke-on]");
 
-  /** 縁取り・線を「なし」にする前の太さ（戻したときに使う） */
+  /** 縁取り・線をオフにする前の太さ（オンに戻したときに使う） */
   const lastStrokeWidth = new Map<string, number>();
 
   const showOutput = (input: HTMLInputElement) => {
@@ -1723,8 +1723,8 @@ export const mount = (root: HTMLElement) => {
     if (layer.type === "path")
       pathFill.value = layer.parts[0]?.color ?? "#ffffff";
     syncWarpPanel(layer);
-    for (const input of strokeNoneInputs())
-      input.checked = "strokeWidth" in layer && layer.strokeWidth === 0;
+    for (const input of strokeOnInputs())
+      input.checked = "strokeWidth" in layer && layer.strokeWidth > 0;
   }
 
   /** 空間変形の欄（曲げ方を選んでいないときは強さを隠す） */
@@ -2304,13 +2304,13 @@ export const mount = (root: HTMLElement) => {
       requestDraw();
       return;
     }
-    // 縁取り・線の「なし」
+    // 縁取り・線のオンオフ
     if (
       input instanceof HTMLInputElement &&
-      input.dataset["strokeNone"] !== undefined
+      input.dataset["strokeOn"] !== undefined
     ) {
       if (!("strokeWidth" in layer)) return;
-      if (input.checked) {
+      if (!input.checked) {
         if (layer.strokeWidth > 0)
           lastStrokeWidth.set(layer.id, layer.strokeWidth);
         layer.strokeWidth = 0;
